@@ -8,6 +8,8 @@
 | MqttPlus.Server | 独立 Broker 发行版 | MQTTnet + MQTTPlus 包、SQLite Identity 数据库、管理页面、MQTT TCP 监听器 |
 | MQTT+ 控制台资源 | 管理界面 | 随 MQTTPlus DLL 的嵌入资源发布，不需要单独部署 Node 静态站点 |
 
+控制台源码在 src/MQTTPlus.Client。Vue 3 构建输出到 src/MQTTPlus/wwwroot，MQTTPlus NuGet 项目再把这些文件编入 DLL。
+
 ## NuGet 包宿主集成
 
 宿主需要注册自己的 EF Core 数据库或使用 MQTTPlus 提供的 SQLite 便捷重载：
@@ -53,6 +55,14 @@ MqttPlus.Server 默认从配置中读取：
 
 ~~~powershell
 dotnet build src/MqttPlus.Server/MqttPlus.Server.csproj --configuration Release
+~~~
+
+前端先执行：
+
+~~~powershell
+cd src/MQTTPlus.Client
+npm ci --ignore-scripts
+npm run build
 ~~~
 
 发行包使用 PackageReference：

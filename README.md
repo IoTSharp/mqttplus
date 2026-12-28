@@ -64,6 +64,7 @@ dotnet run --project src/MqttPlus.Server/MqttPlus.Server.csproj
 ~~~text
 src/MQTTPlus              可打包的 MQTTPlus NuGet 类库，包含管理后端和嵌入式前端
 src/MqttPlus.Server       MQTTnet + MQTTPlus 的独立 Broker 发行版宿主
+src/MQTTPlus.Client       Vue 3 + TypeScript + Vite 管理控制台源码
 design-prototype         无依赖的控制台视觉和交互原型
 docs                     竞品、架构、UI 和部署文档
 deploy                   容器与 Caddy 配置样例
@@ -79,6 +80,8 @@ dotnet publish src/MqttPlus.Server/MqttPlus.Server.csproj --configuration Releas
 ~~~
 
 发布流水线会把 MQTTPlus 包推送到 NuGet，再让 MqttPlus.Server 使用 PackageReference 组合 MQTTnet 与 MQTTPlus。当前本地开发默认使用 ProjectReference，便于同时修改两个项目。
+
+前端构建先在 src/MQTTPlus.Client 执行 npm ci 和 npm run build，产物写入 src/MQTTPlus/wwwroot，再由 MQTTPlus NuGet 项目嵌入 DLL。生产宿主不需要单独运行 Node 服务。
 
 ## 许可证
 

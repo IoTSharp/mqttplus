@@ -75,6 +75,35 @@ public static class MqttPlusManagementExtensions
             "wwwroot");
         var path = NormalizePath(options.ManagementPath);
 
+        app.Use(async (context, next) =>
+        {
+            var requestPath = context.Request.Path.Value ?? string.Empty;
+            var relativePath = path.Length == 0
+                ? requestPath.TrimStart('/')
+                : requestPath.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)
+                    ? requestPath[(path.Length + 1)..]
+                    : string.Empty;
+
+            if (relativePath.Length > 0 && !relativePath.EndsWith('/'))
+            {
+                var file = provider.GetFileInfo(relativePath);
+                if (file.Exists && !file.IsDirectory)
+                {
+                    context.Response.ContentType = GetContentType(relativePath);
+                    if (file.Length >= 0)
+                    {
+                        context.Response.ContentLength = file.Length;
+                    }
+
+                    await using var stream = file.CreateReadStream();
+                    await stream.CopyToAsync(context.Response.Body, context.RequestAborted);
+                    return;
+                }
+            }
+
+            await next();
+        });
+
         app.UseDefaultFiles(new DefaultFilesOptions
         {
             FileProvider = provider,
@@ -106,6 +135,20 @@ public static class MqttPlusManagementExtensions
             endpoints.MapGet(path, () => Results.Redirect(path + "/")).AllowAnonymous();
             endpoints.MapGet(path + "/", () => ReadEmbeddedIndex()).AllowAnonymous();
         }
+
+        var fallbackPattern = path.Length == 0 ? "{*path}" : path + "/{*path}";
+        endpoints.MapFallback(fallbackPattern, async context =>
+        {
+            var apiPrefix = path.Length == 0 ? "/api" : path + "/api";
+            if (context.Request.Path.StartsWithSegments(apiPrefix) ||
+                context.Request.Path.Equals("/healthz", StringComparison.OrdinalIgnoreCase))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            await ReadEmbeddedIndex().ExecuteAsync(context);
+        });
 
         api.MapPost("/auth/login", async (
             LoginRequest request,
@@ -377,6 +420,22 @@ public static class MqttPlusManagementExtensions
         }
 
         return "/" + value.Trim('/');
+    }
+
+    private static string GetContentType(string path)
+    {
+        return Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".html" => "text/html; charset=utf-8",
+            ".css" => "text/css; charset=utf-8",
+            ".js" => "text/javascript; charset=utf-8",
+            ".map" => "application/json; charset=utf-8",
+            ".json" => "application/json; charset=utf-8",
+            ".svg" => "image/svg+xml",
+            ".png" => "image/png",
+            ".ico" => "image/x-icon",
+            _ => "application/octet-stream"
+        };
     }
 
     private static BrokerRegistrationResponse ToBrokerResponse(MqttPlusBrokerRegistration row) =>

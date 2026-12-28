@@ -10,7 +10,7 @@
 - 哪些客户端和消息流受到影响
 - 下一步操作会影响什么，完成后如何回读
 
-设计原型位于 design-prototype/index.html。它使用无依赖 HTML、CSS 和 JavaScript，方便在没有构建工具时评审结构。
+设计参考图位于 design-assets，页面需求见 docs/ui-page-requirements.md。正式控制台位于 src/MQTTPlus.Client，使用 Vue 3、TypeScript、Vite、Pinia、Vue Router、Element Plus 和 Apache ECharts。design-prototype/index.html 仍作为无依赖结构草图保留。
 
 ## 设计令牌
 
