@@ -4,6 +4,26 @@
 
 MQTTPlus 将 MQTTnet 的 Broker 运行时能力包装成一个可审计的管理控制面。控制面负责身份、实例注册、操作确认、指标查询和审计。数据面负责 MQTT 协议连接、会话、订阅、消息分发和保留消息。
 
+## 两种交付形态
+
+### MQTTPlus NuGet 包
+
+MQTTPlus NuGet 是可嵌入的动态库。它把管理后端和前端静态资源作为同一个包发布：
+
+- MQTTnet Broker 运行时封装和状态 API
+- ASP.NET Core 管理路由和认证入口
+- EF Core Identity 用户模型、登录和用户管理 API
+- Broker 注册、凭证引用、组权重和加权选择器
+- 通过 EmbeddedFileProvider 提供的管理控制台静态文件
+
+宿主应用只需注册 EF Core DbContext、调用 AddMqttPlusManagement、启用认证中间件并映射管理端点，就可以把控制面嵌入既有 ASP.NET Core 应用。
+
+### MqttPlus.Server 发行版
+
+MqttPlus.Server 是面向部署的独立宿主。它组合 MQTTnet NuGet 和 MQTTPlus NuGet，默认启动一个 MQTTnet Broker，同时托管管理 API、嵌入式控制台和 SQLite Identity 数据库。
+
+开发构建通过 ProjectReference 使用仓库内的 MQTTPlus 源码。发行构建切换到 PackageReference，先恢复 MQTTnet 与 MQTTPlus 包，再发布可运行的服务器版本。
+
 ## 首版部署形态
 
 ~~~text
@@ -41,6 +61,12 @@ MQTTPlus Server
 | cluster | Broker 自己提供节点和一致性语义 | 取决于集群适配器 | M5 |
 
 控制台必须把类型显示在实例详情中。没有集群协议的 managed 实例只能显示单实例。
+
+### 对接和负载均衡边界
+
+MQTTPlus 先提供 Broker 注册和选择模型。注册记录保存 Broker 类型、管理端点、凭证引用、组标识、权重和启用状态。加权选择器只从启用且权重大于零的节点中选择，默认使用加权轮询。
+
+真实远端管理需要实现适配器。适配器必须提供健康回读、客户端查询、发布、断开、超时和取消语义。没有这些证据时，选择器只能作为控制面路由建议，不能宣称已经完成跨 Broker 消息代理、会话迁移或业务级负载均衡。
 
 ### 能力矩阵
 
@@ -111,7 +137,7 @@ Broker 事件记录：
 
 ## 数据存储决策
 
-M0 和 M1 先使用内存状态加配置文件，目的是验证 MQTTnet API 和控制台路径。M1 的持久化目标是本地 SQLite，存储以下控制面数据：
+M0 和 M1 使用 EF Core SQLite，存储以下控制面数据：
 
 - BrokerInstance
 - Listener
@@ -131,10 +157,11 @@ SonnetDB 在 M4 作为可选指标与审计存储适配器评估。MQTTPlus 不�
 
 ### M0
 
-- 管理 API 使用显式 AdminToken
+- 管理 API 使用 EF Core Identity Cookie 会话
+- 发行版通过显式 BootstrapAdminUserName 和 BootstrapAdminPassword 建立首个管理员
 - 健康探针不返回敏感数据
 - 控制台不内置默认生产凭据
-- 所有管理请求使用 Authorization Bearer 或等价安全传输
+- 所有管理请求使用 HTTPS 和认证会话
 
 ### M1
 

@@ -20,8 +20,14 @@ jobs:
           dotnet-version: 10.x
       - name: Restore
         run: dotnet restore src/MqttPlus.Server/MqttPlus.Server.csproj
+      - name: Pack MQTTPlus
+        run: dotnet pack src/MQTTPlus/MQTTPlus.csproj --configuration Release --no-restore --output artifacts/nuget
       - name: Build
         run: dotnet build src/MqttPlus.Server/MqttPlus.Server.csproj --configuration Release --no-restore
+      - name: Restore PackageReference distribution mode
+        run: dotnet restore src/MqttPlus.Server/MqttPlus.Server.csproj -p:UseMqttPlusProjectReference=false --source artifacts/nuget --source https://api.nuget.org/v3/index.json
+      - name: Verify PackageReference distribution mode
+        run: dotnet publish src/MqttPlus.Server/MqttPlus.Server.csproj --configuration Release --no-restore --no-self-contained -p:UseMqttPlusProjectReference=false
       - name: Validate documentation links
         shell: bash
         run: |

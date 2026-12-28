@@ -1,7 +1,7 @@
-using System.Security.Cryptography;
-using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using MQTTPlus.Server.Services;
+using MQTTPlus.Identity;
+using MQTTPlus.Management;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,94 +11,59 @@ builder.Services
     .Validate(options => options.MqttPort is > 0 and <= 65535, "MqttPort must be between 1 and 65535.")
     .ValidateOnStart();
 
-builder.Services.AddSingleton(sp =>
-    sp.GetRequiredService<IOptions<MqttPlusOptions>>().Value);
-builder.Services.AddSingleton<MqttBrokerRuntime>();
-builder.Services.AddHostedService<MqttBrokerHostedService>();
+var configuredDatabasePath = builder.Configuration.GetValue<string>(
+    "MqttPlus:DatabasePath") ?? "data/mqttplus.db";
+var databasePath = Path.GetFullPath(configuredDatabasePath, builder.Environment.ContentRootPath);
+var databaseDirectory = Path.GetDirectoryName(databasePath);
+if (!string.IsNullOrWhiteSpace(databaseDirectory))
+{
+    Directory.CreateDirectory(databaseDirectory);
+}
+
+builder.Services.AddDbContext<MqttPlusDbContext>(options =>
+    options.UseSqlite($"Data Source={databasePath}"));
+builder.Services.AddMqttPlusManagement();
 
 var app = builder.Build();
 
-app.UseStaticFiles();
+await InitializeIdentityAsync(app.Services);
 
-app.Use(async (context, next) =>
-{
-    if (!context.Request.Path.StartsWithSegments("/api"))
-    {
-        await next();
-        return;
-    }
-
-    var options = context.RequestServices
-        .GetRequiredService<IOptions<MqttPlusOptions>>()
-        .Value;
-
-    if (string.IsNullOrWhiteSpace(options.AdminToken))
-    {
-        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-        await context.Response.WriteAsJsonAsync(new
-        {
-            error = "admin_token_not_configured",
-            message = "Set MqttPlus__AdminToken before using the management API."
-        });
-        return;
-    }
-
-    var supplied = context.Request.Headers.Authorization.ToString();
-    if (supplied.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-    {
-        supplied = supplied["Bearer ".Length..].Trim();
-    }
-    else
-    {
-        supplied = context.Request.Headers["X-MqttPlus-Admin-Token"].ToString();
-    }
-
-    var expectedBytes = Encoding.UTF8.GetBytes(options.AdminToken);
-    var suppliedBytes = Encoding.UTF8.GetBytes(supplied);
-
-    if (expectedBytes.Length == 0 ||
-        expectedBytes.Length != suppliedBytes.Length ||
-        !CryptographicOperations.FixedTimeEquals(expectedBytes, suppliedBytes))
-    {
-        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        return;
-    }
-
-    await next();
-});
-
-app.MapGet("/healthz", (MqttBrokerRuntime runtime) =>
-    Results.Ok(runtime.GetHealth()));
-
-app.MapGet("/api/overview", async (
-    MqttBrokerRuntime runtime,
-    CancellationToken cancellationToken) =>
-    Results.Ok(await runtime.GetOverviewAsync(cancellationToken)));
-
-app.MapGet("/api/clients", async (
-    MqttBrokerRuntime runtime,
-    CancellationToken cancellationToken) =>
-    Results.Ok(await runtime.GetClientsAsync(cancellationToken)));
-
-app.MapPost("/api/clients/{clientId}/disconnect", async (
-    string clientId,
-    MqttBrokerRuntime runtime,
-    CancellationToken cancellationToken) =>
-    Results.Ok(await runtime.DisconnectClientAsync(clientId, cancellationToken)));
-
-app.MapGet("/api/retained", async (
-    MqttBrokerRuntime runtime,
-    CancellationToken cancellationToken) =>
-    Results.Ok(await runtime.GetRetainedMessagesAsync(cancellationToken)));
-
-app.MapPost("/api/messages/publish", async (
-    PublishMessageRequest request,
-    MqttBrokerRuntime runtime,
-    CancellationToken cancellationToken) =>
-    Results.Ok(await runtime.PublishAsync(request, cancellationToken)));
-
-app.MapFallbackToFile("index.html");
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseMqttPlusManagement();
+app.MapMqttPlusManagement();
 
 app.Run();
+
+static async Task InitializeIdentityAsync(IServiceProvider services)
+{
+    await using var scope = services.CreateAsyncScope();
+    var database = scope.ServiceProvider.GetRequiredService<MqttPlusDbContext>();
+    await database.Database.EnsureCreatedAsync();
+
+    var options = scope.ServiceProvider.GetRequiredService<IOptions<MqttPlusOptions>>().Value;
+    if (string.IsNullOrWhiteSpace(options.BootstrapAdminUserName) ||
+        string.IsNullOrWhiteSpace(options.BootstrapAdminPassword))
+    {
+        return;
+    }
+
+    var users = scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<MqttPlusUser>>();
+    if (await users.FindByNameAsync(options.BootstrapAdminUserName) is not null)
+    {
+        return;
+    }
+
+    var user = new MqttPlusUser
+    {
+        UserName = options.BootstrapAdminUserName,
+        Email = options.BootstrapAdminUserName
+    };
+    var result = await users.CreateAsync(user, options.BootstrapAdminPassword);
+    if (!result.Succeeded)
+    {
+        throw new InvalidOperationException(string.Join(", ", result.Errors.Select(error => error.Description)));
+    }
+}
 
 public partial class Program;

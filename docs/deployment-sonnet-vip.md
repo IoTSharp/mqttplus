@@ -8,6 +8,8 @@
 
 本次创建 MQTTPlus 仓库没有修改 D:\source\sonnet.vip。该目录当前存在其他任务的未提交改动，不能通过覆盖式复制完成部署。
 
+发行物由两层组成。MQTTPlus NuGet 包承载管理 API、EF Core Identity 和嵌入式控制台，MqttPlus.Server 发行版再组合 MQTTnet 与 MQTTPlus 包启动 Broker。服务器上只需要部署 MqttPlus.Server 发行物和它的 SQLite 数据目录，不需要单独部署前端站点。
+
 ## 推荐入口
 
 | 入口 | 用途 | 方式 |
@@ -31,7 +33,10 @@ services:
     environment:
       ASPNETCORE_URLS: http://0.0.0.0:8080
       MqttPlus__MqttPort: 1883
-      MqttPlus__AdminToken: \${MQTTPLUS_ADMIN_TOKEN:?set MQTTPLUS_ADMIN_TOKEN}
+      MqttPlus__BootstrapAdminUserName: \${MQTTPLUS_ADMIN_USER:?set MQTTPLUS_ADMIN_USER}
+      MqttPlus__BootstrapAdminPassword: \${MQTTPLUS_ADMIN_PASSWORD:?set MQTTPLUS_ADMIN_PASSWORD}
+      MqttPlus__ManagementPath: /
+      MqttPlus__DatabasePath: /app/data/mqttplus.db
       TZ: \${TZ:-Asia/Shanghai}
     expose:
       - "8080"

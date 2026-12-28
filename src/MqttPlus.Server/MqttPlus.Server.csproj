@@ -8,11 +8,22 @@
     <RootNamespace>MQTTPlus.Server</RootNamespace>
     <AssemblyName>MQTTPlus.Server</AssemblyName>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseMqttPlusProjectReference Condition="'$(UseMqttPlusProjectReference)' == ''">true</UseMqttPlusProjectReference>
+    <MqttPlusVersion>0.1.0</MqttPlusVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="MQTTnet" Version="5.2.0.1603" />
     <PackageReference Include="MQTTnet.Server" Version="5.2.0.1603" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseMqttPlusProjectReference)' == 'true'">
+    <ProjectReference Include="..\MQTTPlus\MQTTPlus.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseMqttPlusProjectReference)' != 'true'">
+    <PackageReference Include="MQTTPlus" Version="$(MqttPlusVersion)" />
   </ItemGroup>
 
 </Project>

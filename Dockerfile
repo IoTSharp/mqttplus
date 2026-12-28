@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
+COPY src/MQTTPlus/MQTTPlus.csproj src/MQTTPlus/
 COPY src/MqttPlus.Server/MqttPlus.Server.csproj src/MqttPlus.Server/
 RUN dotnet restore src/MqttPlus.Server/MqttPlus.Server.csproj
 

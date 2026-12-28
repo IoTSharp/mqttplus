@@ -72,6 +72,12 @@ MQTTPlus 会复用这些可证实的工程经验，但不直接依赖 IoTSharp �
 
 ## 产品决策
 
+### 交付形态决策
+
+MQTTPlus 采用可嵌入控制面与独立发行版分层的方式。可嵌入包对标独立管理中心的部署便利性，把管理 API 和前端静态资源放在同一个 NuGet 包中。独立发行版对标内置 Dashboard，把 MQTTnet Broker、Identity、控制台和运行状态作为一个可部署单元。
+
+这种分层保留了两种使用方式。IoTSharp 或其他 ASP.NET Core 应用可以只引用管理包并接入自己的 Broker，运维服务器可以直接运行 MqttPlus.Server。远端 Broker 的连接和加权路由仍通过适配器提供，不能因为控制台可以登记节点就推断跨 Broker 数据面已经完成。
+
 ### 首版应该学习的内容
 
 - 学习 EMQX 的导航分层和能力开关

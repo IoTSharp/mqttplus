@@ -1,12 +1,12 @@
-using System.Collections.Concurrent;
-using System.Threading;
 using MQTTnet;
 using MQTTnet.Protocol;
 using MQTTnet.Server;
 
-namespace MQTTPlus.Server.Services;
+namespace MQTTPlus.Broker;
 
-public sealed class MqttBrokerRuntime
+using Management;
+
+public sealed class MqttPlusBroker : IAsyncDisposable
 {
     private readonly MqttPlusOptions _options;
     private readonly object _gate = new();
@@ -18,7 +18,7 @@ public sealed class MqttBrokerRuntime
     private long _subscriptionEvents;
     private DateTimeOffset? _lastEventAt;
 
-    public MqttBrokerRuntime(MqttPlusOptions options)
+    public MqttPlusBroker(MqttPlusOptions options)
     {
         _options = options;
     }
@@ -34,45 +34,60 @@ public sealed class MqttBrokerRuntime
         }
     }
 
-    public void Attach(MqttServer server)
+    public async Task StartAsync(CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(server);
-
         lock (_gate)
         {
             if (_server is not null)
             {
-                throw new InvalidOperationException("A MQTTnet server is already attached.");
+                return;
             }
+        }
 
-            _server = server;
-            _startedAt = DateTimeOffset.UtcNow;
-            ResetCounters();
+        if (!_options.EnableBroker)
+        {
+            return;
+        }
 
-            server.ClientConnectedAsync += HandleClientConnectedAsync;
-            server.ClientDisconnectedAsync += HandleClientDisconnectedAsync;
-            server.ClientSubscribedTopicAsync += HandleClientSubscribedAsync;
-            server.InterceptingPublishAsync += HandleInterceptingPublishAsync;
+        var factory = new MqttServerFactory();
+        var serverOptions = factory
+            .CreateServerOptionsBuilder()
+            .WithDefaultEndpoint()
+            .WithDefaultEndpointPort(_options.MqttPort)
+            .Build();
+
+        var server = factory.CreateMqttServer(serverOptions);
+        Attach(server);
+
+        try
+        {
+            await server.StartAsync().WaitAsync(cancellationToken);
+        }
+        catch
+        {
+            Detach(server);
+            server.Dispose();
+            throw;
         }
     }
 
-    public void Detach(MqttServer server)
+    public async Task StopAsync(CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(server);
+        MqttServer? server;
 
         lock (_gate)
         {
-            if (!ReferenceEquals(_server, server))
-            {
-                return;
-            }
-
-            server.ClientConnectedAsync -= HandleClientConnectedAsync;
-            server.ClientDisconnectedAsync -= HandleClientDisconnectedAsync;
-            server.ClientSubscribedTopicAsync -= HandleClientSubscribedAsync;
-            server.InterceptingPublishAsync -= HandleInterceptingPublishAsync;
-            _server = null;
+            server = _server;
         }
+
+        if (server is null)
+        {
+            return;
+        }
+
+        await server.StopAsync().WaitAsync(cancellationToken);
+        Detach(server);
+        server.Dispose();
     }
 
     public BrokerHealthResponse GetHealth()
@@ -188,6 +203,48 @@ public sealed class MqttBrokerRuntime
             cancellationToken);
 
         return new OperationResponse(true, "publish_message", request.Topic, "Message injected into the Broker.");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync();
+    }
+
+    private void Attach(MqttServer server)
+    {
+        lock (_gate)
+        {
+            if (_server is not null)
+            {
+                throw new InvalidOperationException("A MQTTnet server is already attached.");
+            }
+
+            _server = server;
+            _startedAt = DateTimeOffset.UtcNow;
+            ResetCounters();
+
+            server.ClientConnectedAsync += HandleClientConnectedAsync;
+            server.ClientDisconnectedAsync += HandleClientDisconnectedAsync;
+            server.ClientSubscribedTopicAsync += HandleClientSubscribedAsync;
+            server.InterceptingPublishAsync += HandleInterceptingPublishAsync;
+        }
+    }
+
+    private void Detach(MqttServer server)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_server, server))
+            {
+                return;
+            }
+
+            server.ClientConnectedAsync -= HandleClientConnectedAsync;
+            server.ClientDisconnectedAsync -= HandleClientDisconnectedAsync;
+            server.ClientSubscribedTopicAsync -= HandleClientSubscribedAsync;
+            server.InterceptingPublishAsync -= HandleInterceptingPublishAsync;
+            _server = null;
+        }
     }
 
     private MqttServer GetServer()

@@ -11,6 +11,8 @@
 - 建立单实例控制台的信息架构、视觉令牌和静态交互原型
 - 建立项目智能体约束、架构文档、部署蓝图和首版变更日志
 - 提供 .NET 10 + MQTTnet 的最小 Broker 宿主和管理 API 骨架
+- 完成 MQTTPlus NuGet 类库与 MqttPlus.Server 发行版的双层工程结构
+- 将管理 API、嵌入式静态页面、EF Core Identity 和 Broker 注册表纳入 NuGet 包
 
 验收证据包括仓库文档、原型页面和 Release 构建结果。
 
@@ -24,7 +26,8 @@
 - TLS 监听器、证书轮换和到期提醒
 - 客户端断开、消息注入、保留消息清理的确认和审计
 - 运行指标、日志关联 ID、限流和导出
-- 本地 SQLite 控制面存储和迁移
+- EF Core Identity 用户管理和本地 SQLite 控制面迁移
+- MQTTPlus NuGet 包的发布和 MqttPlus.Server 的 PackageReference 组合发布
 - Vue 3 + TypeScript 控制台替换静态原型
 - 浏览器端单元、接口和视觉回归测试
 
@@ -50,6 +53,7 @@
 - Broker 注册表和连接凭据引用
 - 适配器能力矩阵，区分托管、本地附着、远程代理和集群
 - 多实例健康、指标和客户端检索
+- Broker 组权重、健康选择和路由回读
 - 远程操作的超时、重试、取消和结果回读
 - 统一事件模型，保留来源实例和远端时间
 - 实例级隔离、批量操作上限和失败清单
