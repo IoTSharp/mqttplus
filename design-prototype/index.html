@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MQTT+ · Broker control room</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+    :root {
+      --canvas: #0a0e0d;
+      --canvas-soft: #0d1311;
+      --panel: #121817;
+      --panel-raised: #19211e;
+      --panel-hover: #202b27;
+      --ink: #edf4ec;
+      --ink-muted: #8d9d93;
+      --ink-faint: #607168;
+      --acid: #c8ff3d;
+      --acid-soft: rgba(200, 255, 61, .13);
+      --ice: #8ce7ff;
+      --ice-soft: rgba(140, 231, 255, .12);
+      --amber: #ffbd6b;
+      --amber-soft: rgba(255, 189, 107, .12);
+      --danger: #ff7777;
+      --danger-soft: rgba(255, 119, 119, .12);
+      --line: rgba(222, 244, 231, .12);
+      --line-strong: rgba(222, 244, 231, .2);
+      --shadow: 0 24px 80px rgba(0, 0, 0, .28);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 10px;
+    }
+
+    [data-theme="light"] {
+      --canvas: #f0f4ef;
+      --canvas-soft: #e7eee7;
+      --panel: #fbfdf9;
+      --panel-raised: #f0f5ee;
+      --panel-hover: #e6eee4;
+      --ink: #17221c;
+      --ink-muted: #5d7064;
+      --ink-faint: #819187;
+      --acid: #397c08;
+      --acid-soft: rgba(57, 124, 8, .12);
+      --ice: #087e9d;
+      --ice-soft: rgba(8, 126, 157, .11);
+      --amber: #ab5d00;
+      --amber-soft: rgba(171, 93, 0, .11);
+      --danger: #c33c3c;
+      --danger-soft: rgba(195, 60, 60, .1);
+      --line: rgba(23, 34, 28, .12);
+      --line-strong: rgba(23, 34, 28, .2);
+      --shadow: 0 20px 60px rgba(46, 72, 49, .14);
+    }
+
+    * { box-sizing: border-box; }
+
+    html { background: var(--canvas); }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 72% -10%, rgba(200, 255, 61, .11), transparent 30rem),
+        radial-gradient(circle at 5% 80%, rgba(140, 231, 255, .08), transparent 24rem),
+        var(--canvas);
+      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      line-height: 1.45;
+    }
+
+    button, input {
+      color: inherit;
+      font: inherit;
+    }
+
+    button {
+      border: 0;
+      cursor: pointer;
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 22px 16px;
+      border-right: 1px solid var(--line);
+      background: rgba(10, 14, 13, .8);
+      backdrop-filter: blur(22px);
+      z-index: 5;
+    }
+
+    [data-theme="light"] .sidebar {
+      background: rgba(246, 250, 245, .82);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 3px 9px 26px;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      color: #0a0e0d;
+      background: var(--acid);
+      font: 600 15px/1 "IBM Plex Mono", monospace;
+      box-shadow: 0 0 0 6px var(--acid-soft);
+    }
+
+    .brand-name {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -.04em;
+    }
+
+    .brand-name span {
+      color: var(--acid);
+    }
+
+    .brand-sub {
+      margin-top: 2px;
+      color: var(--ink-faint);
+      font: 11px/1 "IBM Plex Mono", monospace;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+    }
+
+    .nav-group {
+      margin: 17px 0 7px 10px;
+      color: var(--ink-faint);
+      font: 10px/1 "IBM Plex Mono", monospace;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      min-height: 42px;
+      padding: 0 11px;
+      border-radius: 10px;
+      color: var(--ink-muted);
+      background: transparent;
+      text-align: left;
+      transition: .2s ease;
+    }
+
+    .nav-link:hover,
+    .nav-link:focus-visible {
+      color: var(--ink);
+      background: var(--panel-hover);
+      outline: none;
+    }
+
+    .nav-link.active {
+      color: var(--ink);
+      background: var(--acid-soft);
+      box-shadow: inset 3px 0 0 var(--acid);
+    }
+
+    .nav-icon {
+      display: grid;
+      place-items: center;
+      width: 18px;
+      color: currentColor;
+      font: 14px/1 "IBM Plex Mono", monospace;
+    }
+
+    .nav-meta {
+      margin-left: auto;
+      padding: 3px 6px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--ink-faint);
+      font: 10px/1 "IBM Plex Mono", monospace;
+    }
+
+    .sidebar-foot {
+      position: absolute;
+      right: 16px;
+      bottom: 20px;
+      left: 16px;
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: linear-gradient(145deg, rgba(200, 255, 61, .08), transparent 70%);
+    }
+
+    .tiny-label {
+      color: var(--ink-faint);
+      font: 10px/1.2 "IBM Plex Mono", monospace;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+
+    .foot-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      font-size: 12px;
+    }
+
+    .pulse {
+      width: 8px;
+      height: 8px;
+      margin-right: 6px;
+      border-radius: 50%;
+      background: var(--acid);
+      box-shadow: 0 0 0 5px var(--acid-soft);
+      animation: pulse 2.2s infinite;
+    }
+
+    .main {
+      min-width: 0;
+      padding: 0 34px 34px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 72px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .crumb {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--ink-muted);
+      font-size: 13px;
+    }
+
+    .crumb strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    .crumb-sep {
+      color: var(--ink-faint);
+      font-family: "IBM Plex Mono", monospace;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .icon-btn,
+    .outline-btn,
+    .primary-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      padding: 0 13px;
+      border-radius: var(--radius-sm);
+      transition: .2s ease;
+    }
+
+    .icon-btn {
+      width: 38px;
+      padding: 0;
+      color: var(--ink-muted);
+      border: 1px solid var(--line);
+      background: var(--panel);
+      font-family: "IBM Plex Mono", monospace;
+    }
+
+    .icon-btn:hover,
+    .outline-btn:hover {
+      border-color: var(--line-strong);
+      background: var(--panel-hover);
+      color: var(--ink);
+    }
+
+    .outline-btn {
+      gap: 8px;
+      color: var(--ink-muted);
+      border: 1px solid var(--line);
+      background: transparent;
+      font-size: 13px;
+    }
+
+    .primary-btn {
+      gap: 8px;
+      color: #0a0e0d;
+      background: var(--acid);
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 7px 20px rgba(200, 255, 61, .14);
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+
+    .menu-toggle { display: none; }
+
+    .hero {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 36px 0 26px;
+    }
+
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--acid);
+      font: 11px/1 "IBM Plex Mono", monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      width: 20px;
+      height: 1px;
+      background: var(--acid);
+      content: "";
+    }
+
+    h1 {
+      max-width: 760px;
+      margin: 13px 0 8px;
+      font-size: clamp(30px, 4vw, 54px);
+      line-height: .98;
+      letter-spacing: -.065em;
+    }
+
+    .hero-copy {
+      max-width: 620px;
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 15px;
+    }
+
+    .instance-switcher {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 228px;
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+
+    .instance-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--acid);
+      box-shadow: 0 0 0 5px var(--acid-soft);
+    }
+
+    .instance-copy {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .instance-title {
+      display: block;
+      overflow: hidden;
+      font-size: 13px;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .instance-caption {
+      display: block;
+      margin-top: 2px;
+      color: var(--ink-faint);
+      font: 10px/1.2 "IBM Plex Mono", monospace;
+    }
+
+    .chevron {
+      color: var(--ink-faint);
+      font-family: "IBM Plex Mono", monospace;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .metric {
+      position: relative;
+      min-height: 145px;
+      padding: 19px 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--panel);
+    }
+
+    .metric::after {
+      position: absolute;
+      right: -20px;
+      bottom: -28px;
+      width: 112px;
+      height: 112px;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      content: "";
+    }
+
+    .metric-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--ink-muted);
+      font-size: 12px;
+    }
+
+    .metric-key {
+      color: var(--ink-faint);
+      font: 11px/1 "IBM Plex Mono", monospace;
+    }
+
+    .metric-value {
+      margin-top: 25px;
+      font: 600 clamp(24px, 3vw, 36px)/1 "IBM Plex Mono", monospace;
+      letter-spacing: -.07em;
+    }
+
+    .metric-value small {
+      color: var(--ink-muted);
+      font: 400 13px/1 "IBM Plex Sans", sans-serif;
+      letter-spacing: 0;
+    }
+
+    .metric-trend {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 11px;
+      color: var(--acid);
+      font: 11px/1 "IBM Plex Mono", monospace;
+    }
+
+    .metric-trend.ice { color: var(--ice); }
+    .metric-trend.amber { color: var(--amber); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(290px, .72fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: var(--panel);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 19px 20px 0;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: -.02em;
+    }
+
+    .panel-caption {
+      margin: 4px 0 0;
+      color: var(--ink-faint);
+      font: 11px/1.3 "IBM Plex Mono", monospace;
+    }
+
+    .chart-panel {
+      min-height: 300px;
+      overflow: hidden;
+    }
+
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+      color: var(--ink-muted);
+      font-size: 11px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--acid);
+    }
+
+    .legend-dot.ice { background: var(--ice); }
+
+    .chart {
+      display: flex;
+      align-items: end;
+      gap: 10px;
+      height: 176px;
+      padding: 24px 20px 16px;
+      background:
+        linear-gradient(to bottom, transparent 24%, var(--line) 25%, transparent 25.5%),
+        linear-gradient(to bottom, transparent 49%, var(--line) 50%, transparent 50.5%),
+        linear-gradient(to bottom, transparent 74%, var(--line) 75%, transparent 75.5%);
+      background-size: 100% 25%;
+    }
+
+    .bar-group {
+      display: flex;
+      flex: 1;
+      align-items: end;
+      justify-content: center;
+      gap: 4px;
+      height: 100%;
+    }
+
+    .bar {
+      width: min(14px, 40%);
+      min-height: 10px;
+      border-radius: 5px 5px 2px 2px;
+      background: var(--acid);
+      transform-origin: bottom;
+      animation: rise .7s both;
+    }
+
+    .bar.ice { background: var(--ice); animation-delay: .12s; }
+
+    .chart-labels {
+      display: flex;
+      justify-content: space-between;
+      padding: 0 20px 17px;
+      color: var(--ink-faint);
+      font: 10px/1 "IBM Plex Mono", monospace;
+    }
+
+    .activity-panel {
+      min-height: 300px;
+      overflow: hidden;
+    }
+
+    .activity-list {
+      display: grid;
+      gap: 0;
+      margin-top: 13px;
+      padding: 0 20px 13px;
+    }
+
+    .activity {
+      display: grid;
+      grid-template-columns: 9px minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: start;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .activity:last-child { border-bottom: 0; }
+
+    .activity-mark {
+      width: 8px;
+      height: 8px;
+      margin-top: 5px;
+      border-radius: 2px;
+      background: var(--acid);
+    }
+
+    .activity-mark.ice { background: var(--ice); }
+    .activity-mark.amber { background: var(--amber); }
+
+    .activity-title {
+      margin: 0;
+      font-size: 12px;
+    }
+
+    .activity-sub {
+      margin: 3px 0 0;
+      color: var(--ink-faint);
+      font: 10px/1.3 "IBM Plex Mono", monospace;
+    }
+
+    .activity-time {
+      color: var(--ink-faint);
+      font: 10px/1.3 "IBM Plex Mono", monospace;
+    }
+
+    .clients-panel {
+      margin-top: 12px;
+      overflow: hidden;
+    }
+
+    .panel-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .search {
+      width: 185px;
+      min-height: 36px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      color: var(--ink);
+      outline: none;
+      background: var(--canvas-soft);
+      font-size: 12px;
+    }
+
+    .search::placeholder { color: var(--ink-faint); }
+
+    .search:focus {
+      border-color: var(--acid);
+      box-shadow: 0 0 0 3px var(--acid-soft);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      padding: 15px 20px 7px;
+    }
+
+    table {
+      width: 100%;
+      min-width: 690px;
+      border-collapse: collapse;
+    }
+
+    th {
+      padding: 0 12px 11px;
+      color: var(--ink-faint);
+      font: 10px/1 "IBM Plex Mono", monospace;
+      letter-spacing: .08em;
+      text-align: left;
+      text-transform: uppercase;
+    }
+
+    th:first-child, td:first-child { padding-left: 0; }
+    th:last-child, td:last-child { padding-right: 0; }
+
+    td {
+      padding: 15px 12px;
+      border-top: 1px solid var(--line);
+      color: var(--ink-muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .client-name {
+      display: block;
+      color: var(--ink);
+      font: 500 12px/1.2 "IBM Plex Mono", monospace;
+    }
+
+    .client-meta {
+      display: block;
+      margin-top: 4px;
+      color: var(--ink-faint);
+      font-size: 10px;
+    }
+
+    .state {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      color: var(--acid);
+      background: var(--acid-soft);
+      font: 10px/1 "IBM Plex Mono", monospace;
+    }
+
+    .state::before {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+      content: "";
+    }
+
+    .state.warning {
+      color: var(--amber);
+      background: var(--amber-soft);
+    }
+
+    .protocol {
+      color: var(--ice);
+      font: 11px/1 "IBM Plex Mono", monospace;
+    }
+
+    .row-action {
+      padding: 7px 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink-muted);
+      background: transparent;
+      font-size: 11px;
+    }
+
+    .row-action:hover {
+      border-color: var(--danger);
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(290px, .72fr);
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .signal-panel {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(230px, .75fr);
+      gap: 0;
+      min-height: 164px;
+      overflow: hidden;
+    }
+
+    .signal-main {
+      padding: 20px;
+      border-right: 1px solid var(--line);
+    }
+
+    .signal-code {
+      margin: 18px 0 0;
+      color: var(--ice);
+      font: 12px/1.55 "IBM Plex Mono", monospace;
+    }
+
+    .signal-code span { color: var(--ink-muted); }
+
+    .signal-side {
+      padding: 20px;
+      background: linear-gradient(145deg, var(--ice-soft), transparent 70%);
+    }
+
+    .signal-value {
+      margin-top: 12px;
+      font: 600 28px/1 "IBM Plex Mono", monospace;
+      letter-spacing: -.06em;
+    }
+
+    .signal-note {
+      margin-top: 9px;
+      color: var(--ink-muted);
+      font-size: 12px;
+    }
+
+    .audit-panel {
+      min-height: 164px;
+      padding-bottom: 5px;
+    }
+
+    .audit-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+    }
+
+    .audit-action {
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    .audit-time {
+      margin-left: auto;
+      color: var(--ink-faint);
+      font: 10px/1 "IBM Plex Mono", monospace;
+    }
+
+    .toast {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      max-width: min(360px, calc(100vw - 32px));
+      padding: 12px 15px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
+      color: var(--ink);
+      background: var(--panel-raised);
+      box-shadow: var(--shadow);
+      font-size: 12px;
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+      transition: .25s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .toast-mark {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      color: #0a0e0d;
+      background: var(--acid);
+      font-weight: 700;
+    }
+
+    .empty { display: none; padding: 30px; color: var(--ink-muted); text-align: center; }
+
+    @keyframes rise {
+      from { transform: scaleY(0); }
+      to { transform: scaleY(1); }
+    }
+
+    @keyframes pulse {
+      50% { opacity: .45; transform: scale(.82); }
+    }
+
+    @media (max-width: 1180px) {
+      .main { padding-right: 22px; padding-left: 22px; }
+      .workspace, .bottom-grid { grid-template-columns: 1fr; }
+      .activity-panel { min-height: auto; }
+    }
+
+    @media (max-width: 880px) {
+      .app-shell { grid-template-columns: 72px minmax(0, 1fr); }
+      .sidebar { padding-right: 12px; padding-left: 12px; }
+      .brand { justify-content: center; padding-right: 0; padding-left: 0; }
+      .brand-copy, .nav-group, .nav-link span:not(.nav-icon), .nav-meta, .sidebar-foot { display: none; }
+      .nav-link { justify-content: center; padding: 0; }
+      .hero { align-items: flex-start; flex-direction: column; }
+      .instance-switcher { width: 100%; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .signal-panel { grid-template-columns: 1fr; }
+      .signal-main { border-right: 0; border-bottom: 1px solid var(--line); }
+    }
+
+    @media (max-width: 600px) {
+      .app-shell { display: block; }
+      .sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: 248px;
+        transform: translateX(-100%);
+        transition: .25s ease;
+        box-shadow: var(--shadow);
+      }
+      body.sidebar-open .sidebar { transform: translateX(0); }
+      .brand { justify-content: flex-start; padding-right: 9px; padding-left: 9px; }
+      .brand-copy, .nav-group, .nav-link span:not(.nav-icon), .nav-meta, .sidebar-foot { display: initial; }
+      .nav-link span:not(.nav-icon) { display: inline; }
+      .nav-meta { display: inline-block; }
+      .nav-link { justify-content: flex-start; padding: 0 11px; }
+      .main { padding: 0 16px 22px; }
+      .topbar { min-height: 60px; }
+      .menu-toggle { display: inline-flex; }
+      .crumb { display: none; }
+      .toolbar .outline-btn { display: none; }
+      .hero { padding-top: 29px; }
+      .hero-copy { font-size: 14px; }
+      .metrics { grid-template-columns: 1fr 1fr; gap: 8px; }
+      .metric { min-height: 126px; padding: 15px 13px; }
+      .metric-value { margin-top: 21px; font-size: 24px; }
+      .metric-value small { font-size: 11px; }
+      .panel-head { padding: 17px 14px 0; }
+      .panel-head-actions { align-items: flex-end; flex-direction: column; }
+      .search { width: 148px; }
+      .table-wrap { padding-right: 14px; padding-left: 14px; }
+      .chart { gap: 5px; padding-right: 14px; padding-left: 14px; }
+      .chart-labels { padding-right: 14px; padding-left: 14px; }
+      .activity-list { padding-right: 14px; padding-left: 14px; }
+      .toast { right: 16px; bottom: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <div class="brand-mark">M+</div>
+        <div class="brand-copy">
+          <div class="brand-name">MQTT<span>+</span></div>
+          <div class="brand-sub">broker control room</div>
+        </div>
+      </div>
+
+      <div class="nav-group">Observe</div>
+      <button class="nav-link active" data-route="Overview">
+        <span class="nav-icon">◉</span><span>Overview</span>
+      </button>
+      <button class="nav-link" data-route="Brokers">
+        <span class="nav-icon">◇</span><span>Brokers</span><span class="nav-meta">1</span>
+      </button>
+      <button class="nav-link" data-route="Clients">
+        <span class="nav-icon">⌁</span><span>Clients</span><span class="nav-meta">42</span>
+      </button>
+      <button class="nav-link" data-route="Sessions">
+        <span class="nav-icon">◌</span><span>Sessions</span>
+      </button>
+      <button class="nav-link" data-route="Subscriptions">
+        <span class="nav-icon">≋</span><span>Subscriptions</span>
+      </button>
+
+      <div class="nav-group">Diagnose</div>
+      <button class="nav-link" data-route="Message trace">
+        <span class="nav-icon">↗</span><span>Message trace</span>
+      </button>
+      <button class="nav-link" data-route="Retained messages">
+        <span class="nav-icon">▣</span><span>Retained messages</span>
+      </button>
+
+      <div class="nav-group">Protect</div>
+      <button class="nav-link" data-route="Access control">
+        <span class="nav-icon">⌑</span><span>Access control</span>
+      </button>
+      <button class="nav-link" data-route="Audit">
+        <span class="nav-icon">⋮</span><span>Audit</span>
+      </button>
+
+      <div class="sidebar-foot">
+        <div class="tiny-label">Runtime window</div>
+        <div class="foot-row">
+          <span><span class="pulse"></span>Healthy</span>
+          <span class="tiny-label">00:18:42</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">
+          <strong>Operations</strong><span class="crumb-sep">/</span><span id="crumbName">Overview</span>
+        </div>
+        <div class="toolbar">
+          <button class="icon-btn menu-toggle" id="menuToggle" aria-label="打开导航">☰</button>
+          <button class="icon-btn" id="themeToggle" aria-label="切换主题">◐</button>
+          <button class="outline-btn" data-action="refresh">↻ <span>Refresh</span></button>
+          <button class="primary-btn" data-action="publish">＋ Publish message</button>
+        </div>
+      </header>
+
+      <section class="hero">
+        <div>
+          <div class="eyebrow">Live broker overview</div>
+          <h1 id="pageTitle">The room is quiet.<br><em style="color: var(--acid); font-style: normal;">The Broker is not.</em></h1>
+          <p class="hero-copy">A focused control surface for MQTTnet. Watch the signal, inspect the client, and make a change you can explain.</p>
+        </div>
+        <button class="instance-switcher" data-action="instance" aria-label="切换 Broker 实例">
+          <span class="instance-dot"></span>
+          <span class="instance-copy">
+            <span class="instance-title">Local MQTTnet</span>
+            <span class="instance-caption">managed · 127.0.0.1:1883</span>
+          </span>
+          <span class="chevron">⌄</span>
+        </button>
+      </section>
+
+      <section class="metrics" aria-label="运行指标">
+        <article class="metric">
+          <div class="metric-top"><span>Connected clients</span><span class="metric-key">01</span></div>
+          <div class="metric-value">42</div>
+          <div class="metric-trend">↑ 8.1% <small>vs 10 min</small></div>
+        </article>
+        <article class="metric">
+          <div class="metric-top"><span>Messages / sec</span><span class="metric-key">02</span></div>
+          <div class="metric-value">1,284</div>
+          <div class="metric-trend ice">↗ 14.6% <small>inbound</small></div>
+        </article>
+        <article class="metric">
+          <div class="metric-top"><span>Subscriptions</span><span class="metric-key">03</span></div>
+          <div class="metric-value">186</div>
+          <div class="metric-trend">↑ 3.2% <small>active</small></div>
+        </article>
+        <article class="metric">
+          <div class="metric-top"><span>Retained messages</span><span class="metric-key">04</span></div>
+          <div class="metric-value">73</div>
+          <div class="metric-trend amber">! 2 <small>near expiry</small></div>
+        </article>
+      </section>
+
+      <section class="workspace">
+        <article class="panel chart-panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Message flow</h2>
+              <p class="panel-caption">LAST 30 MIN · MESSAGES PER SECOND</p>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><i class="legend-dot"></i>in</span>
+              <span class="legend-item"><i class="legend-dot ice"></i>out</span>
+            </div>
+          </div>
+          <div class="chart" aria-label="消息流趋势示意图">
+            <div class="bar-group"><i class="bar" style="height: 32%"></i><i class="bar ice" style="height: 21%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 44%"></i><i class="bar ice" style="height: 31%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 51%"></i><i class="bar ice" style="height: 39%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 45%"></i><i class="bar ice" style="height: 40%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 64%"></i><i class="bar ice" style="height: 48%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 58%"></i><i class="bar ice" style="height: 51%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 71%"></i><i class="bar ice" style="height: 55%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 75%"></i><i class="bar ice" style="height: 63%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 68%"></i><i class="bar ice" style="height: 59%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 84%"></i><i class="bar ice" style="height: 70%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 77%"></i><i class="bar ice" style="height: 66%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 91%"></i><i class="bar ice" style="height: 78%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 86%"></i><i class="bar ice" style="height: 73%"></i></div>
+            <div class="bar-group"><i class="bar" style="height: 96%"></i><i class="bar ice" style="height: 84%"></i></div>
+          </div>
+          <div class="chart-labels"><span>10:20</span><span>10:30</span><span>10:40</span><span>10:50</span></div>
+        </article>
+
+        <article class="panel activity-panel">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Live stream</h2>
+              <p class="panel-caption">EVENTS · 12 SEC AGO</p>
+            </div>
+            <button class="icon-btn" data-action="stream" aria-label="暂停事件流">Ⅱ</button>
+          </div>
+          <div class="activity-list">
+            <div class="activity"><i class="activity-mark"></i><div><p class="activity-title">Client connected</p><p class="activity-sub">edge-gateway-07 · MQTT 5.0</p></div><time class="activity-time">12s</time></div>
+            <div class="activity"><i class="activity-mark ice"></i><div><p class="activity-title">Subscription accepted</p><p class="activity-sub">plant/line-2/+/telemetry</p></div><time class="activity-time">29s</time></div>
+            <div class="activity"><i class="activity-mark amber"></i><div><p class="activity-title">Retained message aging</p><p class="activity-sub">plant/line-1/status · 24h</p></div><time class="activity-time">1m</time></div>
+            <div class="activity"><i class="activity-mark"></i><div><p class="activity-title">Publish burst settled</p><p class="activity-sub">peak 1,872 msg/s · 00:02</p></div><time class="activity-time">3m</time></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="panel clients-panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Connected clients</h2>
+            <p class="panel-caption">42 ACTIVE SESSIONS · LAST READ 10:51:42</p>
+          </div>
+          <div class="panel-head-actions">
+            <input class="search" id="clientSearch" placeholder="Search client ID..." aria-label="搜索客户端">
+            <button class="outline-btn" data-action="clients">View all</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Client</th><th>State</th><th>Protocol</th><th>Traffic</th><th>Connected</th><th>Action</th></tr></thead>
+            <tbody id="clientRows">
+              <tr><td><span class="client-name">edge-gateway-07</span><span class="client-meta">10.14.2.87 · plant-east</span></td><td><span class="state">online</span></td><td><span class="protocol">MQTT 5.0</span></td><td>18.4k in</td><td>36 min</td><td><button class="row-action" data-disconnect="edge-gateway-07">Disconnect</button></td></tr>
+              <tr><td><span class="client-name">line2-sensor-cluster</span><span class="client-meta">10.14.2.91 · plant-east</span></td><td><span class="state">online</span></td><td><span class="protocol">MQTT 3.1.1</span></td><td>7.8k in</td><td>1h 12m</td><td><button class="row-action" data-disconnect="line2-sensor-cluster">Disconnect</button></td></tr>
+              <tr><td><span class="client-name">warehouse-reader-04</span><span class="client-meta">10.14.6.14 · warehouse</span></td><td><span class="state warning">slow</span></td><td><span class="protocol">MQTT 5.0</span></td><td>1.2k in</td><td>8 min</td><td><button class="row-action" data-disconnect="warehouse-reader-04">Disconnect</button></td></tr>
+              <tr><td><span class="client-name">simulator-north-22</span><span class="client-meta">127.0.0.1 · fixture</span></td><td><span class="state">online</span></td><td><span class="protocol">MQTT 5.0</span></td><td>994 in</td><td>3 min</td><td><button class="row-action" data-disconnect="simulator-north-22">Disconnect</button></td></tr>
+            </tbody>
+          </table>
+          <div class="empty" id="emptyState">No clients match this search.</div>
+        </div>
+      </section>
+
+      <section class="bottom-grid">
+        <article class="panel signal-panel">
+          <div class="signal-main">
+            <div class="eyebrow">Selected signal</div>
+            <div class="signal-code">plant/<span>line-2</span>/<span>temperature</span><br><span>QoS 1 · retained false · 138 bytes</span></div>
+          </div>
+          <div class="signal-side">
+            <div class="tiny-label">Last value</div>
+            <div class="signal-value">23.8 °C</div>
+            <div class="signal-note">Updated by edge-gateway-07<br>11 seconds ago</div>
+          </div>
+        </article>
+
+        <article class="panel audit-panel">
+          <div class="panel-head"><div><h2 class="panel-title">Audit trail</h2><p class="panel-caption">RECENT CONTROL ACTIONS</p></div></div>
+          <div class="audit-row"><span class="state">done</span><span class="audit-action">Viewed client detail</span><time class="audit-time">09:47</time></div>
+          <div class="audit-row"><span class="state">done</span><span class="audit-action">Refreshed overview</span><time class="audit-time">09:43</time></div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span class="toast-mark">✓</span><span id="toastText">Runtime refreshed</span>
+  </div>
+
+  <script>
+    const body = document.body;
+    const toast = document.getElementById("toast");
+    const toastText = document.getElementById("toastText");
+    let toastTimer;
+    let streamPaused = false;
+
+    function showToast(message) {
+      toastText.textContent = message;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () {
+        toast.classList.remove("show");
+      }, 2400);
+    }
+
+    document.querySelectorAll("[data-route]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        document.querySelectorAll("[data-route]").forEach(function (item) {
+          item.classList.remove("active");
+        });
+        button.classList.add("active");
+        const route = button.dataset.route;
+        document.getElementById("crumbName").textContent = route;
+        if (route !== "Overview") {
+          document.getElementById("pageTitle").innerHTML = route + "<br><em style=\"color: var(--acid); font-style: normal;\">is on the radar.</em>";
+          showToast(route + " view is ready for the next slice");
+        } else {
+          document.getElementById("pageTitle").innerHTML = "The room is quiet.<br><em style=\"color: var(--acid); font-style: normal;\">The Broker is not.</em>";
+          showToast("Overview restored");
+        }
+        if (window.innerWidth <= 600) body.classList.remove("sidebar-open");
+      });
+    });
+
+    document.getElementById("menuToggle").addEventListener("click", function () {
+      body.classList.toggle("sidebar-open");
+    });
+
+    document.getElementById("themeToggle").addEventListener("click", function () {
+      const light = body.getAttribute("data-theme") === "light";
+      body.setAttribute("data-theme", light ? "dark" : "light");
+      showToast(light ? "Dark signal room enabled" : "Light inspection mode enabled");
+    });
+
+    document.querySelectorAll("[data-action]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        const action = button.dataset.action;
+        if (action === "refresh") {
+          showToast("Runtime refreshed · readback 10:51:42");
+        } else if (action === "publish") {
+          showToast("Publish composer would open here");
+        } else if (action === "instance") {
+          showToast("Instance switcher would open here");
+        } else if (action === "clients") {
+          showToast("Clients view would open here");
+        } else if (action === "stream") {
+          streamPaused = !streamPaused;
+          button.textContent = streamPaused ? "▶" : "Ⅱ";
+          showToast(streamPaused ? "Live stream paused" : "Live stream resumed");
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-disconnect]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        const clientId = button.dataset.disconnect;
+        showToast("Confirmation required before disconnecting " + clientId);
+      });
+    });
+
+    document.getElementById("clientSearch").addEventListener("input", function (event) {
+      const query = event.target.value.toLowerCase().trim();
+      let visible = 0;
+      document.querySelectorAll("#clientRows tr").forEach(function (row) {
+        const match = row.textContent.toLowerCase().includes(query);
+        row.style.display = match ? "" : "none";
+        if (match) visible += 1;
+      });
+      document.getElementById("emptyState").style.display = visible ? "none" : "block";
+    });
+  </script>
+</body>
+</html>

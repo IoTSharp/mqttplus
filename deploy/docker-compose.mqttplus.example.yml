@@ -1,0 +1,19 @@
+services:
+  mqttplus:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: mqttplus:local
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      MqttPlus__InstanceId: mqttplus-local
+      MqttPlus__InstanceName: Local MQTTnet
+      MqttPlus__MqttPort: 1883
+      MqttPlus__AdminToken: \${MQTTPLUS_ADMIN_TOKEN:?set MQTTPLUS_ADMIN_TOKEN}
+      TZ: \${TZ:-Asia/Shanghai}
+    ports:
+      - "8080:8080"
+      - "1883:1883"
+    volumes:
+      - ./data/mqttplus:/app/data

@@ -1,0 +1,50 @@
+namespace MQTTPlus.Server.Services;
+
+public sealed record BrokerHealthResponse(
+    string InstanceId,
+    string InstanceName,
+    bool BrokerStarted,
+    int MqttPort,
+    DateTimeOffset? StartedAt,
+    long UptimeSeconds);
+
+public sealed record BrokerOverviewResponse(
+    BrokerHealthResponse Health,
+    int ConnectedClients,
+    int Sessions,
+    int RetainedMessages,
+    long PublishedMessages,
+    long ConnectedEvents,
+    long DisconnectedEvents,
+    long SubscriptionEvents,
+    DateTimeOffset? LastEventAt);
+
+public sealed record ClientResponse(
+    string ClientId,
+    string ProtocolVersion,
+    string RemoteEndPoint,
+    DateTime ConnectedAt,
+    long ReceivedApplicationMessages,
+    long SentApplicationMessages,
+    long BytesReceived,
+    long BytesSent,
+    long PendingApplicationMessages);
+
+public sealed record RetainedMessageResponse(
+    string Topic,
+    string QualityOfService,
+    long PayloadBytes,
+    uint MessageExpiryInterval,
+    string? ContentType);
+
+public sealed record PublishMessageRequest(
+    string Topic,
+    string? Payload,
+    int QualityOfService = 0,
+    bool Retain = false);
+
+public sealed record OperationResponse(
+    bool Succeeded,
+    string Operation,
+    string Target,
+    string Message);
