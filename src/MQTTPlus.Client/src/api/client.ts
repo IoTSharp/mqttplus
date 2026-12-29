@@ -7,6 +7,49 @@ export interface AuthUser {
   displayName?: string;
 }
 
+export interface TrafficQuota {
+  quotaBytes: number;
+  usedBytes: number;
+  remainingBytes: number;
+  available: boolean;
+  purchaseStatus: "coming_soon" | string;
+}
+
+export interface TopicSummary {
+  topic: string;
+  publishedMessages: number;
+  payloadBytes: number;
+  publishers: number;
+  subscribers: number;
+  qualityOfService: string;
+  retained: boolean;
+  lastMessageAt: string;
+  brokerId: string;
+}
+
+export interface DiagnosticMessage {
+  time: string;
+  topic: string;
+  clientId: string;
+  userName?: string;
+  direction: string;
+  qualityOfService: number;
+  retained: boolean;
+  payloadBytes: number;
+  contentType?: string;
+  payload: string;
+  payloadTruncated: boolean;
+}
+
+export interface TraceState {
+  active: boolean;
+  endsAtUtc?: string;
+  eventCount: number;
+  maxEvents: number;
+  clientId?: string;
+  topicFilter?: string;
+}
+
 const basePath = import.meta.env.VITE_API_BASE ?? "/api";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -32,11 +75,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ userName, password })
     }),
+  register: (payload: { userName: string; email: string; password: string; displayName?: string }) =>
+    request<AuthUser & { trafficQuotaBytes: number; trafficUsedBytes: number }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
   logout: () =>
     request<void>("/auth/logout", {
       method: "POST"
     }),
   me: () => request<AuthUser>("/auth/me"),
+  quota: () => request<TrafficQuota>("/account/quota"),
   getOverview: () => request<Record<string, unknown>>("/overview"),
   getBrokers: () => request<Broker[]>("/brokers"),
   getClients: () => request<Client[]>("/clients"),
@@ -44,8 +93,17 @@ export const api = {
     request<Record<string, unknown>>("/clients/" + encodeURIComponent(id) + "/disconnect", {
       method: "POST"
     }),
-  getTopicMessages: (topic: string) =>
-    request<TopicMessage[]>("/topics/" + encodeURIComponent(topic) + "/messages"),
+  getTopics: (query = "", limit = 100) =>
+    request<TopicSummary[]>("/topics?query=" + encodeURIComponent(query) + "&limit=" + limit),
+  getTopic: (topic: string) =>
+    request<TopicSummary>("/topic?topic=" + encodeURIComponent(topic)),
+  getTopicMessages: (topic: string, limit = 100) =>
+    request<DiagnosticMessage[]>("/topic/messages?topic=" + encodeURIComponent(topic) + "&limit=" + limit),
+  getTraceState: () => request<TraceState>("/trace/state"),
+  getTraceEvents: (limit = 100) => request<DiagnosticMessage[]>("/trace/events?limit=" + limit),
+  startTrace: (payload: { durationSeconds: number; maxEvents: number; clientId?: string; topicFilter?: string }) =>
+    request<TraceState>("/trace/start", { method: "POST", body: JSON.stringify(payload) }),
+  stopTrace: () => request<TraceState>("/trace/stop", { method: "POST" }),
   publish: (payload: Record<string, unknown>) =>
     request<Record<string, unknown>>("/messages/publish", {
       method: "POST",

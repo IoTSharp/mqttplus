@@ -51,6 +51,19 @@ public sealed record OperationResponse(
 
 public sealed record LoginRequest(string UserName, string Password);
 
+public sealed record RegisterRequest(
+    string UserName,
+    string Email,
+    string Password,
+    string? DisplayName = null);
+
+public sealed record TrafficQuotaResponse(
+    long QuotaBytes,
+    long UsedBytes,
+    long RemainingBytes,
+    bool Available,
+    string PurchaseStatus);
+
 public sealed record CreateUserRequest(
     string UserName,
     string Email,

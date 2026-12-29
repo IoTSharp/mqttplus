@@ -1,6 +1,8 @@
 import { createRouter, createWebHistory } from "vue-router";
 import AppShell from "@/layouts/AppShell.vue";
 import LoginView from "@/views/LoginView.vue";
+import LandingView from "@/views/LandingView.vue";
+import RegisterView from "@/views/RegisterView.vue";
 import OverviewView from "@/views/OverviewView.vue";
 import BrokersView from "@/views/BrokersView.vue";
 import BrokerDetailView from "@/views/BrokerDetailView.vue";
@@ -24,6 +26,14 @@ import NotFoundView from "@/views/NotFoundView.vue";
 import { useAuthStore } from "@/stores/auth";
 
 const routes = [
+  {
+    path: "/welcome",
+    component: LandingView
+  },
+  {
+    path: "/register",
+    component: RegisterView
+  },
   {
     path: "/login",
     component: LoginView
@@ -70,6 +80,10 @@ router.beforeEach(async to => {
   await auth.restore();
 
   if (to.path === "/login") {
+    return auth.isAuthenticated ? "/overview" : true;
+  }
+
+  if (to.path === "/welcome" || to.path === "/register") {
     return auth.isAuthenticated ? "/overview" : true;
   }
 

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -31,6 +32,8 @@ public static class MqttPlusManagementExtensions
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<MqttPlusOptions>>().Value);
         services.AddHttpContextAccessor();
         services.AddSingleton<MqttPlusBroker>();
+        services.AddSingleton<MqttPlusTopicCatalog>();
+        services.AddSingleton<MqttPlusTrafficQuota>();
         services.AddSingleton<MqttPlusBrokerRegistry>();
         services.AddHostedService<MqttPlusBrokerHostedService>();
 
@@ -206,6 +209,49 @@ public static class MqttPlusManagementExtensions
             });
         }).AllowAnonymous();
 
+        api.MapPost("/auth/register", async (
+            RegisterRequest request,
+            UserManager<MqttPlusUser> users,
+            SignInManager<MqttPlusUser> signInManager) =>
+        {
+            if (string.IsNullOrWhiteSpace(request.UserName) ||
+                string.IsNullOrWhiteSpace(request.Email) ||
+                string.IsNullOrWhiteSpace(request.Password))
+            {
+                return Results.BadRequest(new { error = "registration_fields_required" });
+            }
+
+            if (await users.FindByNameAsync(request.UserName) is not null)
+            {
+                return Results.Conflict(new { error = "user_exists" });
+            }
+
+            var user = new MqttPlusUser
+            {
+                UserName = request.UserName,
+                Email = request.Email,
+                DisplayName = request.DisplayName
+            };
+            var result = await users.CreateAsync(user, request.Password);
+            if (!result.Succeeded)
+            {
+                return Results.ValidationProblem(result.Errors
+                    .GroupBy(error => error.Code)
+                    .ToDictionary(group => group.Key, group => group.Select(error => error.Description).ToArray()));
+            }
+
+            await signInManager.SignInAsync(user, isPersistent: false);
+            return Results.Created($"/api/users/{user.Id}", new
+            {
+                user.Id,
+                user.UserName,
+                user.Email,
+                user.DisplayName,
+                user.TrafficQuotaBytes,
+                user.TrafficUsedBytes
+            });
+        }).AllowAnonymous();
+
         api.MapPost("/auth/logout", async (SignInManager<MqttPlusUser> signInManager) =>
         {
             await signInManager.SignOutAsync();
@@ -229,6 +275,18 @@ public static class MqttPlusManagementExtensions
                 });
         });
 
+        api.MapGet("/account/quota", async (
+            ClaimsPrincipal principal,
+            UserManager<MqttPlusUser> users,
+            MqttPlusTrafficQuota quota) =>
+        {
+            var id = users.GetUserId(principal);
+            var result = id is null ? null : await quota.GetAsync(id);
+            return result is null
+                ? Results.Unauthorized()
+                : Results.Ok(result);
+        });
+
         api.MapGet("/overview", async (
             MqttPlusBroker broker,
             CancellationToken cancellationToken) =>
@@ -250,11 +308,90 @@ public static class MqttPlusManagementExtensions
             CancellationToken cancellationToken) =>
             Results.Ok(await broker.GetRetainedMessagesAsync(cancellationToken)));
 
+        api.MapGet("/topics", (
+            string? query,
+            int? limit,
+            MqttPlusTopicCatalog catalog) =>
+            Results.Ok(catalog.GetTopics(query, limit ?? 100)));
+
+        api.MapGet("/topic", (
+            string? topic,
+            MqttPlusTopicCatalog catalog) =>
+        {
+            if (string.IsNullOrWhiteSpace(topic))
+            {
+                return Results.BadRequest(new { error = "topic_required" });
+            }
+
+            var result = catalog.GetTopic(topic);
+            return result is null ? Results.NotFound() : Results.Ok(result);
+        });
+
+        api.MapGet("/topic/messages", (
+            string? topic,
+            int? limit,
+            MqttPlusTopicCatalog catalog) =>
+        {
+            if (string.IsNullOrWhiteSpace(topic))
+            {
+                return Results.BadRequest(new { error = "topic_required" });
+            }
+
+            return Results.Ok(catalog.GetMessages(topic, limit ?? 100));
+        });
+
+        api.MapGet("/trace/state", (MqttPlusTopicCatalog catalog) =>
+            Results.Ok(catalog.GetTraceState()));
+
+        api.MapGet("/trace/events", (
+            int? limit,
+            MqttPlusTopicCatalog catalog) =>
+            Results.Ok(catalog.GetTraceEvents(limit ?? 100)));
+
+        api.MapPost("/trace/start", (
+            TraceStartRequest request,
+            MqttPlusTopicCatalog catalog) =>
+            Results.Ok(catalog.StartTrace(request)));
+
+        api.MapPost("/trace/stop", (MqttPlusTopicCatalog catalog) =>
+            Results.Ok(catalog.StopTrace()));
+
         api.MapPost("/messages/publish", async (
             PublishMessageRequest request,
             MqttPlusBroker broker,
+            ClaimsPrincipal principal,
+            UserManager<MqttPlusUser> users,
+            MqttPlusTrafficQuota quota,
             CancellationToken cancellationToken) =>
-            Results.Ok(await broker.PublishAsync(request, cancellationToken)));
+        {
+            var id = users.GetUserId(principal);
+            if (id is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            var bytes = Encoding.UTF8.GetByteCount(request.Payload ?? string.Empty);
+            if (!await quota.TryConsumeAsync(id, bytes, cancellationToken))
+            {
+                var current = await quota.GetAsync(id);
+                return Results.Json(new
+                {
+                    error = "traffic_quota_exhausted",
+                    quotaBytes = current?.QuotaBytes ?? 0,
+                    usedBytes = current?.UsedBytes ?? 0,
+                    remainingBytes = current?.RemainingBytes ?? 0,
+                    purchaseStatus = "coming_soon"
+                }, statusCode: StatusCodes.Status429TooManyRequests);
+            }
+
+            var result = await broker.PublishAsync(request, cancellationToken);
+            if (!result.Succeeded)
+            {
+                await quota.RefundAsync(id, bytes, cancellationToken);
+            }
+
+            return Results.Ok(result);
+        });
 
         api.MapGet("/users", async (UserManager<MqttPlusUser> users) =>
             Results.Ok(await users.Users

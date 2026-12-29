@@ -6,9 +6,17 @@ namespace MQTTPlus.Identity;
 
 public sealed class MqttPlusUser : IdentityUser
 {
+    public const long DefaultTrafficQuotaBytes = 10 * 1024 * 1024;
+
     public string? DisplayName { get; set; }
 
     public DateTimeOffset CreatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    public long TrafficQuotaBytes { get; set; } = DefaultTrafficQuotaBytes;
+
+    public long TrafficUsedBytes { get; set; }
+
+    public DateTimeOffset TrafficUpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class MqttPlusBrokerRegistration

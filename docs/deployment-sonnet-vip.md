@@ -2,11 +2,15 @@
 
 ## 当前证据
 
-本地 sonnet.vip 仓库记录的新站入口为 103.120.82.100，SSH 入口为端口 22000，应用目录为 /opt/sub2api。当前 Compose 使用 frontend、backend 和 ai-egress 网络，Caddy 监听 80 和 443。
+当前 sonnet.vip 项目把生产连接目标记录为“迁移目标生产主机”，SSH 端口为 22，用户为 ubuntu，应用目录为 /opt/sub2api。实际主机地址由运维侧凭据和当前连接配置提供，仓库不保存真实 IP。当前 Compose 使用 frontend、backend 和 ai-egress 网络，Caddy 监听 80 和 443。
 
 这些信息来自本地部署记录，只能用于规划和目标核对。部署前必须从运维凭据和服务器实时状态重新确认目标身份、主机指纹、活动 Compose 和 Caddy 配置。
 
 本次创建 MQTTPlus 仓库没有修改 D:\source\sonnet.vip。该目录当前存在其他任务的未提交改动，不能通过覆盖式复制完成部署。
+
+## 旧目标处理
+
+103.120.82.100:22000 属于历史香港过渡入口，已经从 MQTTPlus 的当前部署目标中移除。本文不执行旧服务器资源删除，也不向旧入口发送命令。后续部署只使用 sonnet.vip 项目当前记录的迁移目标生产主机。
 
 发行物由两层组成。MQTTPlus NuGet 包承载管理 API、EF Core Identity 和嵌入式控制台，MqttPlus.Server 发行版再组合 MQTTnet 与 MQTTPlus 包启动 Broker。服务器上只需要部署 MqttPlus.Server 发行物和它的 SQLite 数据目录，不需要单独部署前端站点。
 
@@ -110,4 +114,4 @@ mqtt.plus {
 - 生产服务器变更为 NOT_RUN
 - DNS 和证书变更为 NOT_RUN
 - 公网 MQTT TCP、TLS 和 WebSocket 验收为 NOT_RUN
-- 2026-12-29 只读 SSH 门禁探测直连 103.120.82.100:22000 超时，单次本机代理 fallback 在 SSH 握手阶段返回 No method negotiated，未通过主机密钥验证和认证，远程部署保持 BLOCKED
+- 2026-12-29 未对当前迁移目标生产主机执行 SSH 登录，等待运维侧提供当前目标的受控连接配置，远程部署保持 BLOCKED

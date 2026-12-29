@@ -1,15 +1,25 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import PageHeader from "@/components/PageHeader.vue";
+import { api, type DiagnosticMessage } from "@/api/client";
 
 const route = useRoute();
 const topic = computed(() => decodeURIComponent(String(route.params.topic || "telemetry/line1/temperature")));
-const messages = [
-  { time: "10:24:32.618", size: "512 B", qos: 1, retained: "Yes", payload: '{\n  "ts": "2025-01-26T10:24:32.618Z",\n  "line": "line1",\n  "machine": "press-01",\n  "temp": 72.6,\n  "status": "running"\n}' },
-  { time: "10:24:31.602", size: "512 B", qos: 1, retained: "Yes", payload: '{\n  "ts": "2025-01-26T10:24:31.602Z",\n  "line": "line1",\n  "machine": "press-01",\n  "temp": 72.4\n}' },
-  { time: "10:24:30.587", size: "512 B", qos: 1, retained: "Yes", payload: '{\n  "ts": "2025-01-26T10:24:30.587Z",\n  "line": "line1",\n  "machine": "press-01",\n  "temp": 72.3\n}' }
-];
+const messages = ref<DiagnosticMessage[]>([
+  { time: "10:24:32.618", topic: "telemetry/line1/temperature", clientId: "sensor-temp-034", direction: "IN", qualityOfService: 1, retained: true, payloadBytes: 512, contentType: "application/json", payload: '{\n  "ts": "2025-01-26T10:24:32.618Z",\n  "line": "line1",\n  "machine": "press-01",\n  "temp": 72.6,\n  "status": "running"\n}', payloadTruncated: false },
+  { time: "10:24:31.602", topic: "telemetry/line1/temperature", clientId: "sensor-temp-034", direction: "IN", qualityOfService: 1, retained: true, payloadBytes: 512, contentType: "application/json", payload: '{\n  "ts": "2025-01-26T10:24:31.602Z",\n  "line": "line1",\n  "machine": "press-01",\n  "temp": 72.4\n}', payloadTruncated: false },
+  { time: "10:24:30.587", topic: "telemetry/line1/temperature", clientId: "sensor-temp-034", direction: "IN", qualityOfService: 1, retained: true, payloadBytes: 512, contentType: "application/json", payload: '{\n  "ts": "2025-01-26T10:24:30.587Z",\n  "line": "line1",\n  "machine": "press-01",\n  "temp": 72.3\n}', payloadTruncated: false }
+]);
+
+onMounted(async () => {
+  try {
+    const remote = await api.getTopicMessages(topic.value);
+    if (remote.length) messages.value = remote;
+  } catch {
+    // The page keeps the documented fixture when the Broker has no sample yet.
+  }
+});
 </script>
 
 <template>
@@ -23,9 +33,9 @@ const messages = [
         <div class="data-toolbar"><strong>Messages</strong><span class="muted signal-mono">LAST 60 SECONDS</span></div>
         <el-table :data="messages" highlight-current-row>
           <el-table-column prop="time" label="Time" width="150" />
-          <el-table-column prop="size" label="Size" width="100" />
-          <el-table-column prop="qos" label="QoS" width="80" />
-          <el-table-column prop="retained" label="Retained" width="100" />
+          <el-table-column label="Size" width="100"><template #default="{ row }">{{ row.payloadBytes }} B</template></el-table-column>
+          <el-table-column prop="qualityOfService" label="QoS" width="80" />
+          <el-table-column label="Retained" width="100"><template #default="{ row }">{{ row.retained ? 'Yes' : 'No' }}</template></el-table-column>
           <el-table-column label="Payload preview" min-width="280"><template #default="{ row }"><span class="protocol-text">{{ row.payload.split('\\n')[1] }}</span></template></el-table-column>
         </el-table>
       </article>

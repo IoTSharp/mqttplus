@@ -9,6 +9,8 @@ using Management;
 public sealed class MqttPlusBroker : IAsyncDisposable
 {
     private readonly MqttPlusOptions _options;
+    private readonly MqttPlusTopicCatalog _topicCatalog;
+    private readonly MqttPlusTrafficQuota _quota;
     private readonly object _gate = new();
     private MqttServer? _server;
     private DateTimeOffset? _startedAt;
@@ -18,9 +20,14 @@ public sealed class MqttPlusBroker : IAsyncDisposable
     private long _subscriptionEvents;
     private DateTimeOffset? _lastEventAt;
 
-    public MqttPlusBroker(MqttPlusOptions options)
+    public MqttPlusBroker(
+        MqttPlusOptions options,
+        MqttPlusTopicCatalog topicCatalog,
+        MqttPlusTrafficQuota quota)
     {
         _options = options;
+        _topicCatalog = topicCatalog;
+        _quota = quota;
     }
 
     public bool IsStarted
@@ -226,7 +233,9 @@ public sealed class MqttPlusBroker : IAsyncDisposable
             server.ClientConnectedAsync += HandleClientConnectedAsync;
             server.ClientDisconnectedAsync += HandleClientDisconnectedAsync;
             server.ClientSubscribedTopicAsync += HandleClientSubscribedAsync;
+            server.ClientUnsubscribedTopicAsync += HandleClientUnsubscribedAsync;
             server.InterceptingPublishAsync += HandleInterceptingPublishAsync;
+            server.ValidatingConnectionAsync += HandleValidatingConnectionAsync;
         }
     }
 
@@ -242,7 +251,9 @@ public sealed class MqttPlusBroker : IAsyncDisposable
             server.ClientConnectedAsync -= HandleClientConnectedAsync;
             server.ClientDisconnectedAsync -= HandleClientDisconnectedAsync;
             server.ClientSubscribedTopicAsync -= HandleClientSubscribedAsync;
+            server.ClientUnsubscribedTopicAsync -= HandleClientUnsubscribedAsync;
             server.InterceptingPublishAsync -= HandleInterceptingPublishAsync;
+            server.ValidatingConnectionAsync -= HandleValidatingConnectionAsync;
             _server = null;
         }
     }
@@ -292,17 +303,51 @@ public sealed class MqttPlusBroker : IAsyncDisposable
         return Task.CompletedTask;
     }
 
-    private Task HandleClientSubscribedAsync(ClientSubscribedTopicEventArgs _)
+    private Task HandleClientSubscribedAsync(ClientSubscribedTopicEventArgs args)
     {
         Interlocked.Increment(ref _subscriptionEvents);
         _lastEventAt = DateTimeOffset.UtcNow;
+        _topicCatalog.RecordSubscription(args);
         return Task.CompletedTask;
     }
 
-    private Task HandleInterceptingPublishAsync(InterceptingPublishEventArgs _)
+    private Task HandleClientUnsubscribedAsync(ClientUnsubscribedTopicEventArgs args)
     {
+        _topicCatalog.RecordUnsubscription(args);
+        return Task.CompletedTask;
+    }
+
+    private async Task HandleValidatingConnectionAsync(ValidatingConnectionEventArgs args)
+    {
+        args.ReasonCode = MqttConnectReasonCode.NotAuthorized;
+        if (string.IsNullOrWhiteSpace(args.UserName) || string.IsNullOrWhiteSpace(args.Password))
+        {
+            args.ReasonCode = MqttConnectReasonCode.BadUserNameOrPassword;
+            return;
+        }
+
+        var user = await _quota.AuthenticateAsync(args.UserName, args.Password);
+        if (user is null)
+        {
+            args.ReasonCode = MqttConnectReasonCode.BadUserNameOrPassword;
+            return;
+        }
+
+        args.SessionItems["MqttPlusUserId"] = user.Id;
+        args.ReasonCode = MqttConnectReasonCode.Success;
+    }
+
+    private async Task HandleInterceptingPublishAsync(InterceptingPublishEventArgs args)
+    {
+        if (args.SessionItems["MqttPlusUserId"] is string userId &&
+            !await _quota.TryConsumeAsync(userId, args.ApplicationMessage.Payload.Length, args.CancellationToken))
+        {
+            args.ProcessPublish = false;
+            return;
+        }
+
         Interlocked.Increment(ref _publishedMessages);
         _lastEventAt = DateTimeOffset.UtcNow;
-        return Task.CompletedTask;
+        _topicCatalog.RecordPublish(args);
     }
 }
