@@ -1,5 +1,12 @@
 import type { Broker, Client, TopicMessage } from "@/types";
 
+export interface AuthUser {
+  id: string;
+  userName: string;
+  email?: string;
+  displayName?: string;
+}
+
 const basePath = import.meta.env.VITE_API_BASE ?? "/api";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -20,6 +27,16 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  login: (userName: string, password: string) =>
+    request<AuthUser>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ userName, password })
+    }),
+  logout: () =>
+    request<void>("/auth/logout", {
+      method: "POST"
+    }),
+  me: () => request<AuthUser>("/auth/me"),
   getOverview: () => request<Record<string, unknown>>("/overview"),
   getBrokers: () => request<Broker[]>("/brokers"),
   getClients: () => request<Client[]>("/clients"),

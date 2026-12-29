@@ -109,8 +109,8 @@ function closeMobile() {
         <div class="sidebar-user">
           <div class="avatar">OP</div>
           <div>
-            <strong>{{ authStore.user.displayName }}</strong>
-            <small>{{ authStore.user.role }}</small>
+            <strong>{{ authStore.user?.displayName ?? authStore.user?.userName ?? "Identity" }}</strong>
+            <small>Identity session</small>
           </div>
         </div>
       </div>

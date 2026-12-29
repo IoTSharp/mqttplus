@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import { ElMessage } from "element-plus";
 import { useAuthStore } from "@/stores/auth";
 
 const router = useRouter();
+const route = useRoute();
 const auth = useAuthStore();
 const userName = ref("");
 const password = ref("");
@@ -11,11 +13,15 @@ const loading = ref(false);
 
 async function login() {
   loading.value = true;
-  await new Promise(resolve => setTimeout(resolve, 400));
-  auth.user.userName = userName.value || "operator";
-  auth.user.displayName = userName.value || "Ops / MQTT+";
-  loading.value = false;
-  router.push("/overview");
+  try {
+    await auth.login(userName.value, password.value);
+    const redirect = typeof route.query.redirect === "string" ? route.query.redirect : "/overview";
+    await router.replace(redirect);
+  } catch {
+    ElMessage.error("Identity 登录失败，请检查用户名、密码或账户状态");
+  } finally {
+    loading.value = false;
+  }
 }
 </script>
 

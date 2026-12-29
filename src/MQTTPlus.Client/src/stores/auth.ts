@@ -1,21 +1,55 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
+import { api, type AuthUser } from "@/api/client";
 
 export const useAuthStore = defineStore("auth", () => {
-  const user = ref({
-    userName: "operator",
-    displayName: "Ops / MQTT+",
-    role: "Operations"
-  });
-  const isAuthenticated = computed(() => Boolean(user.value));
+  const user = ref<AuthUser | null>(null);
+  const loading = ref(false);
+  const restored = ref(false);
+  const isAuthenticated = computed(() => user.value !== null);
 
-  function logout() {
-    user.value = {
-      userName: "operator",
-      displayName: "Ops / MQTT+",
-      role: "Operations"
-    };
+  async function restore() {
+    if (restored.value) {
+      return user.value;
+    }
+
+    restored.value = true;
+    try {
+      user.value = await api.me();
+    } catch {
+      user.value = null;
+    }
+
+    return user.value;
   }
 
-  return { user, isAuthenticated, logout };
+  async function login(userName: string, password: string) {
+    loading.value = true;
+    try {
+      user.value = await api.login(userName, password);
+      restored.value = true;
+      return user.value;
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function logout() {
+    try {
+      await api.logout();
+    } finally {
+      user.value = null;
+      restored.value = true;
+    }
+  }
+
+  return {
+    user,
+    loading,
+    restored,
+    isAuthenticated,
+    restore,
+    login,
+    logout
+  };
 });

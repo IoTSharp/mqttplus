@@ -21,6 +21,7 @@ import IntegrationsView from "@/views/IntegrationsView.vue";
 import ResourceView from "@/views/ResourceView.vue";
 import SettingsView from "@/views/SettingsView.vue";
 import NotFoundView from "@/views/NotFoundView.vue";
+import { useAuthStore } from "@/stores/auth";
 
 const routes = [
   {
@@ -58,8 +59,21 @@ const routes = [
   }
 ];
 
-export default createRouter({
+const router = createRouter({
   history: createWebHistory(),
   routes,
   scrollBehavior: () => ({ top: 0 })
 });
+
+router.beforeEach(async to => {
+  const auth = useAuthStore();
+  await auth.restore();
+
+  if (to.path === "/login") {
+    return auth.isAuthenticated ? "/overview" : true;
+  }
+
+  return auth.isAuthenticated ? true : { path: "/login", query: { redirect: to.fullPath } };
+});
+
+export default router;
