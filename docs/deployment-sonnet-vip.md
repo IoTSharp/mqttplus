@@ -110,3 +110,4 @@ mqtt.plus {
 - 生产服务器变更为 NOT_RUN
 - DNS 和证书变更为 NOT_RUN
 - 公网 MQTT TCP、TLS 和 WebSocket 验收为 NOT_RUN
+- 2026-12-29 只读 SSH 门禁探测直连 103.120.82.100:22000 超时，单次本机代理 fallback 在 SSH 握手阶段返回 No method negotiated，未通过主机密钥验证和认证，远程部署保持 BLOCKED
